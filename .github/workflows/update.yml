@@ -1,36 +1,26 @@
-name: Update Weather Alerts
+name: Update Broadcast Data
 
 on:
   schedule:
-    # Runs every 5 minutes 24/7
-    - cron: '*/5 * * * *'
-  workflow_dispatch: # Allows you to trigger it manually
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  update-alerts:
+  update-broadcast:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Install dependencies
-        run: pip install requests
-
-      - name: Run weather fetcher
-        run: python fetch_weather.py
-
-      - name: Commit and push updated JSON
-        run: |
+      - run: pip install requests
+      - run: python fetch_weather.py
+      - run: |
           git config --local user.email "action@github.com"
           git config --local user.name "Weather Bot"
-          git add alerts.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update live weather alerts" && git push)
+          git add broadcast_data.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update US forecast and SPC data" && git push)
           
