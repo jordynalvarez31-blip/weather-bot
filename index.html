@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Y'allBot-Style 24/7 Severe Weather Network</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #060911;
+            color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Header */
+        header {
+            background: linear-gradient(90deg, #090d16, #1e1b4b);
+            padding: 7px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 3px solid #ef4444;
+            z-index: 1200;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .brand { display: flex; align-items: center; gap: 9px; }
+        .live-badge {
+            background: #dc2626;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-weight: 900;
+            font-size: 0.72rem;
+            letter-spacing: 1px;
+            animation: pulse 1.4s infinite;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .brand h1 { margin: 0; font-size: 1rem; letter-spacing: 0.5px; text-transform: uppercase; }
+        .host-tag {
+            background: #1e293b;
+            border: 1px solid #38bdf8;
+            color: #7dd3fc;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .status-pills { display: flex; gap: 6px; font-size: 0.75rem; flex-wrap: wrap; align-items: center; }
+        .pill { background: #0f172a; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-weight: 700; }
+        .pill.tor { border-color: #ef4444; color: #fca5a5; }
+        .pill.svr { border-color: #f97316; color: #fdba74; }
+        .pill.ffw { border-color: #10b981; color: #6ee7b7; }
+        .pill.watch { border-color: #eab308; color: #fde047; }
+
+        /* Main Workspace */
+        .workspace { display: flex; flex: 1; overflow: hidden; position: relative; }
+        #map { flex: 2.35; height: 100%; background: #090e1a; }
+
+        /* Radar Loop Bar */
+        .radar-bar {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 1500;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 5px 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.75rem;
+            backdrop-filter: blur(6px);
+        }
+        .radar-bar button { padding: 3px 7px; font-size: 0.72rem; background: #334155; }
+
+        /* Map Layer Quick-Toggles */
+        .map-tools {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            z-index: 1500;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            background: rgba(15, 23, 42, 0.92);
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            backdrop-filter: blur(6px);
+        }
+        .map-tools select, .map-tools label {
+            font-size: 0.74rem;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+        }
+        .map-tools select {
+            background: #0f172a;
+            border: 1px solid #475569;
+            padding: 4px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+
+        /* Unified Lower-Third Broadcast Card */
+        #broadcast-card {
+            position: absolute;
+            bottom: 16px;
+            left: 16px;
+            width: calc(100% - 32px);
+            max-width: 520px;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(10px);
+            border-left: 6px solid #38bdf8;
+            border-radius: 8px;
+            padding: 12px 15px;
+            z-index: 1600;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8);
+            transition: all 0.35s ease;
+            pointer-events: none;
+        }
+        #broadcast-card.mode-forecast { border-left-color: #38bdf8; background: rgba(15, 23, 42, 0.95); }
+        #broadcast-card.mode-developing { border-left-color: #f59e0b; background: rgba(41, 26, 8, 0.96); }
+        #broadcast-card.mode-warning {
+            border-left-color: #ef4444;
+            background: rgba(115, 16, 16, 0.97);
+            box-shadow: 0 0 28px rgba(239, 68, 68, 0.55);
+        }
+        #broadcast-card.mode-local { border-left-color: #a855f7; background: rgba(34, 16, 54, 0.96); }
+        #broadcast-card.mode-shoutout { border-left-color: #10b981; background: rgba(10, 46, 35, 0.96); }
+
+        .card-badge-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        #card-tag {
+            font-size: 0.7rem;
+            font-weight: 900;
+            letter-spacing: 0.9px;
+            padding: 2px 7px;
+            border-radius: 3px;
+            background: #0284c7;
+            color: #fff;
+            text-transform: uppercase;
+        }
+        .mode-developing #card-tag { background: #d97706; }
+        .mode-warning #card-tag { background: #fef08a; color: #7f1d1d; }
+        .mode-local #card-tag { background: #9333ea; }
+        .mode-shoutout #card-tag { background: #059669; }
+
+        #card-metric { font-size: 0.96rem; font-weight: 900; color: #38bdf8; }
+        .mode-developing #card-metric { color: #fbbf24; }
+        .mode-warning #card-metric { color: #fef08a; }
+        .mode-local #card-metric { color: #e9d5ff; }
+        .mode-shoutout #card-metric { color: #6ee7b7; }
+
+        #card-title { font-size: 1.08rem; font-weight: 800; margin: 0 0 4px 0; color: #fff; }
+        #card-body {
+            font-size: 0.84rem;
+            line-height: 1.35;
+            color: #e2e8f0;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            flex: 1;
+            min-width: 340px;
+            max-width: 450px;
+            background: #0f172a;
+            border-left: 1px solid #1e293b;
+            display: flex;
+            flex-direction: column;
+        }
+        .controls {
+            padding: 8px 10px;
+            background: #1e293b;
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 6px 9px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        button.active { background: #059669; }
+        button.warn-btn { background: #dc2626; }
+        button.sec-btn { background: #475569; }
+        button.local-btn { background: #7e22ce; }
+        button.corridor-btn { background: #0f766e; }
+
+        .corridor-bar {
+            padding: 5px 10px;
+            background: #0b1120;
+            border-bottom: 1px solid #1e293b;
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            align-items: center;
+            font-size: 0.72rem;
+        }
+        .corridor-chip {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            padding: 3px 7px;
+            border-radius: 999px;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        .corridor-chip.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
+
+        .filter-row {
+            padding: 6px 10px;
+            background: #090e1a;
+            border-bottom: 1px solid #1e293b;
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .filter-row select, .filter-row input {
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #334155;
+            border-radius: 4px;
+            padding: 4px 7px;
+            font-size: 0.75rem;
+        }
+        .filter-row input { flex: 1; }
+
+        .tabs { display: flex; background: #070b14; border-bottom: 1px solid #1e293b; }
+        .tab {
+            flex: 1;
+            text-align: center;
+            padding: 7px 4px;
+            font-size: 0.73rem;
+            font-weight: 700;
+            cursor: pointer;
+            color: #94a3b8;
+            border-bottom: 2px solid transparent;
+        }
+        .tab.active { color: #38bdf8; border-bottom-color: #38bdf8; background: #0f172a; }
+
+        .panel { flex: 1; overflow-y: auto; padding: 10px; display: none; }
+        .panel.active { display: block; }
+
+        .list-card {
+            background: #1e293b;
+            border-left: 4px solid #64748b;
+            padding: 9px 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .list-card.tor { border-left-color: #ef4444; background: #2b1215; }
+        .list-card.svr { border-left-color: #f97316; background: #29180e; }
+        .list-card.ffw { border-left-color: #10b981; background: #0f261f; }
+        .list-card.watch { border-left-color: #eab308; background: #26200d; }
+        .list-card.md { border-left-color: #38bdf8; background: #102033; }
+        .list-title { font-weight: bold; font-size: 0.87rem; display: flex; justify-content: space-between; gap: 6px; }
+        .list-sub { font-size: 0.77rem; color: #cbd5e1; margin-top: 3px; }
+        .list-meta { font-size: 0.72rem; color: #94a3b8; margin-top: 4px; }
+
+        .chat-box { display: flex; gap: 6px; margin-bottom: 10px; }
+        .chat-box input {
+            flex: 1;
+            background: #1e293b;
+            color: #fff;
+            border: 1px solid #334155;
+            border-radius: 4px;
+            padding: 6px 8px;
+            font-size: 0.78rem;
+        }
+
+        .ticker-wrap {
+            background: #991b1b;
+            padding: 5px 0;
+            font-weight: bold;
+            font-size: 0.83rem;
+            white-space: nowrap;
+            overflow: hidden;
+            border-top: 1px solid #ef4444;
+        }
+        .ticker-text {
+            display: inline-block;
+            padding-left: 100%;
+            animation: ticker 48s linear infinite;
+        }
+        @keyframes ticker { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+
+        .disclaimer-strip {
+            background: #070b14;
+            color: #94a3b8;
+            font-size: 0.68rem;
+            padding: 3px 12px;
+            text-align: center;
+            border-top: 1px solid #1e293b;
+        }
+
+        body.obs-mode .sidebar, body.obs-mode header, body.obs-mode .disclaimer-strip { display: none; }
+        body.obs-mode .workspace { height: calc(100vh - 26px); }
+
+        @media (max-width: 768px) {
+            .workspace { flex-direction: column; }
+            .sidebar { max-width: 100%; height: 47%; border-left: none; border-top: 2px solid #334155; }
+            #broadcast-card { bottom: 8px; left: 8px; width: calc(100% - 16px); padding: 9px 11px; }
+            #card-title { font-size: 0.96rem; }
+            #card-body { -webkit-line-clamp: 2; font-size: 0.78rem; }
+            .map-tools { top: auto; bottom: 95px; right: 8px; padding: 6px; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <span class="live-badge">LIVE 24/7</span>
+        <h1>Y'ALLBOT WEATHER NETWORK</h1>
+        <span class="host-tag" id="host-style-badge">AI HOST: PLAIN-TALK</span>
+    </div>
+    <div class="status-pills">
+        <span class="pill tor" id="tor-count">TOR: 0</span>
+        <span class="pill svr" id="svr-count">SVR: 0</span>
+        <span class="pill ffw" id="ffw-count">FFW: 0</span>
+        <span class="pill watch" id="watch-count">WATCH: 0</span>
+        <span class="pill" id="utc-clock">--:--:-- UTC</span>
+    </div>
+</header>
+
+<div class="workspace">
+    <div id="map">
+        <div class="radar-bar">
+            <button id="radar-play-btn" onclick="toggleRadarPlay()">⏸️</button>
+            <span id="radar-time">Radar: Live Loop</span>
+        </div>
+
+        <div class="map-tools">
+            <select id="spc-layer-select" onchange="renderSPCLayer()">
+                <option value="day1_cat">SPC Day 1 Risk</option>
+                <option value="day1_torn">SPC Tornado Prob</option>
+                <option value="day1_hail">SPC Hail Prob</option>
+                <option value="day1_wind">SPC Wind Prob</option>
+                <option value="day2_cat">SPC Day 2 Risk</option>
+                <option value="none">Hide SPC Outlook</option>
+            </select>
+            <label><input type="checkbox" id="toggle-radar" checked onchange="toggleRadarVisibility()"> Live Radar</label>
+            <label><input type="checkbox" id="toggle-warnings" checked onchange="toggleWarningsVisibility()"> Warning Polygons</label>
+        </div>
+
+        <div id="broadcast-card" class="mode-forecast">
+            <div class="card-badge-row">
+                <span id="card-tag">STANDBY</span>
+                <span id="card-metric">US NATIONAL STREAM</span>
+            </div>
+            <h2 id="card-title">24/7 Weather Bot Ready</h2>
+            <div id="card-body">Tap "Start 24/7 Broadcast" to launch plain-talk US forecasts, storm tracking, corridor views, and breaking warning alerts.</div>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <div class="controls">
+            <button id="broadcast-btn" onclick="toggleBroadcast()">🎙️ Start 24/7 Broadcast</button>
+            <button class="warn-btn" onclick="simulateBreakingWarning()">⚡ Test Warning</button>
+            <button class="local-btn" onclick="checkMyLocation()">📍 My Location</button>
+            <button class="sec-btn" onclick="cycleVoicePersona()">🗣️ Host Style</button>
+            <button class="sec-btn" onclick="resetUSView()">🇺🇸 National</button>
+            <button class="sec-btn" onclick="toggleOBSMode()">📺 Stream Mode</button>
+        </div>
+
+        <!-- Y'allBot-Style Regional Stream Corridors -->
+        <div class="corridor-bar">
+            <span style="color:#94a3b8; font-weight:700;">STREAM:</span>
+            <span class="corridor-chip active" onclick="selectCorridor('NATIONAL', this)">#NTL All US</span>
+            <span class="corridor-chip" onclick="selectCorridor('OHIN', this)">#OHIN OH/IN</span>
+            <span class="corridor-chip" onclick="selectCorridor('MOIL', this)">#MOIL MO/IL</span>
+            <span class="corridor-chip" onclick="selectCorridor('KYTN', this)">#KYTN KY/TN</span>
+            <span class="corridor-chip" onclick="selectCorridor('PLAINS', this)">Plains/TX/OK</span>
+        </div>
+
+        <div class="filter-row">
+            <select id="state-filter" onchange="applyFilters()">
+                <option value="ALL">All States</option>
+                <option value="AL">AL</option><option value="AR">AR</option><option value="AZ">AZ</option>
+                <option value="CA">CA</option><option value="CO">CO</option><option value="FL">FL</option>
+                <option value="GA">GA</option><option value="IA">IA</option><option value="IL">IL</option>
+                <option value="IN">IN</option><option value="KS">KS</option><option value="KY">KY</option>
+                <option value="LA">LA</option><option value="MI">MI</option><option value="MN">MN</option>
+                <option value="MO">MO</option><option value="MS">MS</option><option value="NC">NC</option>
+                <option value="NE">NE</option><option value="NY">NY</option><option value="OH">OH</option>
+                <option value="OK">OK</option><option value="PA">PA</option><option value="SC">SC</option>
+                <option value="SD">SD</option><option value="TN">TN</option><option value="TX">TX</option>
+                <option value="VA">VA</option><option value="WA">WA</option><option value="WI">WI</option>
+            </select>
+            <input type="text" id="search-input" placeholder="Filter county, city, hazard..." oninput="applyFilters()" />
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('warnings', this)">Warnings (<span id="w-tab-count">0</span>)</div>
+            <div class="tab" onclick="switchTab('developing', this)">Storms/MDs (<span id="d-tab-count">0</span>)</div>
+            <div class="tab" onclick="switchTab('forecasts', this)">Forecasts</div>
+            <div class="tab" onclick="switchTab('shoutouts', this)">Shoutouts</div>
+        </div>
+
+        <div id="panel-warnings" class="panel active">Scanning NWS severe warnings...</div>
+        <div id="panel-developing" class="panel">Scanning watches, statements & SPC discussions...</div>
+        <div id="panel-forecasts" class="panel">Loading US regional forecasts...</div>
+        <div id="panel-shoutouts" class="panel">
+            <div class="chat-box">
+                <input type="text" id="shoutout-input" placeholder='Try "call me StormChaser" or ask "tornado" / "radar"...' />
+                <button onclick="sendShoutoutOrAsk()">Send</button>
+            </div>
+            <div id="shoutout-feed">
+                <div class="list-card">
+                    <div class="list-title"><span>Y'allBot Chat & Nickname Memory</span></div>
+                    <div class="list-sub">Type <b>call me [name]</b> to set your nickname, or ask about <b>warnings</b>, <b>tornadoes</b>, <b>forecasts</b>, or <b>SPC risk</b> for a spoken AI host shoutout.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="ticker-wrap">
+    <div class="ticker-text" id="ticker">24/7 Y'ALLBOT STYLE WEATHER NETWORK — MONITORING NATIONAL WEATHER SERVICE & STORM PREDICTION CENTER</div>
+</div>
+
+<div class="disclaimer-strip">
+    Automated NWS & SPC data monitor — not an official warning source. Always rely on your local NWS office, NOAA Weather Radio, and emergency officials.
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // 1. Live Clock
+    function updateClock() {
+        const now = new Date();
+        const hh = String(now.getUTCHours()).padStart(2, '0');
+        const mm = String(now.getUTCMinutes()).padStart(2, '0');
+        const ss = String(now.getUTCSeconds()).padStart(2, '0');
+        document.getElementById('utc-clock').textContent = `${hh}:${mm}:${ss} UTC`;
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // 2. Tabs & Stream Mode
+    function switchTab(tabName, el) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById(`panel-${tabName}`).classList.add('active');
+    }
+
+    function toggleOBSMode() {
+        document.body.classList.toggle('obs-mode');
+        setTimeout(() => map.invalidateSize(), 200);
+    }
+
+    // 3. Layered US Map
+    const map = L.map('map', { zoomControl: false }).setView([38.5, -96.5], 4);
+
+    map.createPane('spcPane');
+    map.getPane('spcPane').style.zIndex = 220;
+
+    map.createPane('radarPane');
+    map.getPane('radarPane').style.zIndex = 260;
+    map.getPane('radarPane').style.pointerEvents = 'none';
+
+    map.createPane('warningPane');
+    map.getPane('warningPane').style.zIndex = 350;
+
+    map.createPane('labelsPane');
+    map.getPane('labelsPane').style.zIndex = 480;
+    map.getPane('labelsPane').style.pointerEvents = 'none';
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).addTo(map);
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
+        pane: 'labelsPane'
+    }).addTo(map);
+
+    let spcLayer = L.layerGroup().addTo(map);
+    let warningLayer = L.layerGroup().addTo(map);
+    let focusMarkerLayer = L.layerGroup().addTo(map);
+
+    const CORRIDOR_VIEWS = {
+        NATIONAL: { center: [38.5, -96.5], zoom: 4, states: "ALL", label: "National (#NTL)" },
+        OHIN: { center: [39.8, -84.2], zoom: 6, states: ["OH", "IN"], label: "#OHIN Ohio & Indiana" },
+        MOIL: { center: [39.3, -90.2], zoom: 6, states: ["MO", "IL"], label: "#MOIL Missouri & Illinois" },
+        KYTN: { center: [36.8, -86.2], zoom: 6, states: ["KY", "TN"], label: "#KYTN Kentucky & Tennessee" },
+        PLAINS: { center: [34.8, -97.5], zoom: 6, states: ["TX", "OK", "KS"], label: "Southern/Central Plains" }
+    };
+    let activeCorridor = "NATIONAL";
+
+    function selectCorridor(key, chipEl) {
+        activeCorridor = key;
+        document.querySelectorAll('.corridor-chip').forEach(c => c.classList.remove('active'));
+        if (chipEl) chipEl.classList.add('active');
+        const view = CORRIDOR_VIEWS[key];
+        focusMarkerLayer.clearLayers();
+        map.flyTo(view.center, view.zoom, { duration: 1.5 });
+        updateBroadcastCard("forecast", "REGIONAL STREAM", view.label, `Focused on ${view.label}`, "Showing live radar, warnings, and developing weather for this corridor.");
+        applyFilters();
+    }
+
+    function resetUSView() {
+        const nationalChip = document.querySelector('.corridor-chip');
+        selectCorridor("NATIONAL", nationalChip);
+    }
+
+    // 4. Animated Radar
+    let radarFrames = [];
+    let radarTimes = [];
+    let radarIdx = 0;
+    let radarPlaying = true;
+    let radarVisible = true;
+
+    async function loadRadar() {
+        try {
+            const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+            const data = await res.json();
+            radarFrames.forEach(l => map.removeLayer(l));
+            const past = data.radar.past.slice(-7);
+            radarTimes = past.map(f => new Date(f.time * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+            radarFrames = past.map(frame =>
+                L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+                    opacity: 0,
+                    pane: 'radarPane'
+                }).addTo(map)
+            );
+        } catch (e) {}
+    }
+
+    setInterval(() => {
+        if (!radarFrames.length || !radarPlaying || !radarVisible) return;
+        radarFrames.forEach(l => l.setOpacity(0));
+        radarIdx = (radarIdx + 1) % radarFrames.length;
+        radarFrames[radarIdx].setOpacity(0.58);
+        document.getElementById('radar-time').textContent = `Radar: ${radarTimes[radarIdx] || 'Live'}`;
+    }, 850);
+
+    function toggleRadarPlay() {
+        radarPlaying = !radarPlaying;
+        document.getElementById('radar-play-btn').textContent = radarPlaying ? "⏸️" : "▶️";
+    }
+
+    function toggleRadarVisibility() {
+        radarVisible = document.getElementById('toggle-radar').checked;
+        if (!radarVisible) radarFrames.forEach(l => l.setOpacity(0));
+    }
+
+    function toggleWarningsVisibility() {
+        const show = document.getElementById('toggle-warnings').checked;
+        if (show) map.addLayer(warningLayer);
+        else map.removeLayer(warningLayer);
+    }
+
+    loadRadar();
+    setInterval(loadRadar, 300000);
+
+    // 5. Lower-Third Broadcast Card
+    function updateBroadcastCard(mode, tag, metric, title, body) {
+        const card = document.getElementById('broadcast-card');
+        card.className = `mode-${mode}`;
+        document.getElementById('card-tag').textContent = tag;
+        document.getElementById('card-metric').textContent = metric;
+        document.getElementById('card-title').textContent = title;
+        document.getElementById('card-body').textContent = body;
+    }
+
+    // 6. Plain-Talk AI Host Personas & Speech Engine
+    const HOST_STYLES = [
+        { name: "PLAIN-TALK", rate: 1.04, pitch: 0.96, prefix: "" },
+        { name: "Y'ALL FRIENDLY", rate: 1.02, pitch: 1.03, prefix: "Y'all, " },
+        { name: "RAPID DESK", rate: 1.15, pitch: 1.0, prefix: "" }
+    ];
+    let personaIdx = 0;
+    let viewerNickname = localStorage.getItem("yallbot_nickname") || "";
+
+    function cycleVoicePersona() {
+        personaIdx = (personaIdx + 1) % HOST_STYLES.length;
+        const style = HOST_STYLES[personaIdx];
+        document.getElementById('host-style-badge').textContent = `AI HOST: ${style.name}`;
+        updateBroadcastCard("shoutout", "HOST STYLE UPDATED", style.name, `Switched to ${style.name} Voice`, "Narration pace and tone updated for your broadcast.");
+        speak(`Switched to ${style.name} broadcast style.`, false);
+    }
+
+    let broadcastActive = false;
+    let isBreakingAlertActive = false;
+    let announcedIds = new Set();
+    let broadcastDataCache = null;
+    let cityForecasts = [];
+    let spcMDs = [];
+    let rawNWSFeatures = [];
+    let activeWarnings = [];
+    let developingStorms = [];
+    let broadcastStep = 0;
+    let audioCtx = null;
+
+    function toggleBroadcast() {
+        broadcastActive = !broadcastActive;
+        const btn = document.getElementById('broadcast-btn');
+        if (broadcastActive) {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            btn.textContent = "🟢 Broadcast Live";
+            btn.classList.add("active");
+            const greet = viewerNickname ? `Welcome back ${viewerNickname}. ` : "";
+            updateBroadcastCard("forecast", "BROADCAST LIVE", "24/7 NETWORK", "Y'allBot-Style Weather Stream Online", `${greet}Tracking active warnings, developing storms, SPC outlooks, and US forecasts.`);
+            speak(`${greet}Weather broadcast is now live. Monitoring active warnings, developing storms, and forecasts across the United States.`, false);
+        } else {
+            btn.textContent = "🎙️ Start 24/7 Broadcast";
+            btn.classList.remove("active");
+            window.speechSynthesis.cancel();
+            updateBroadcastCard("forecast", "STANDBY", "PAUSED", "Broadcast Paused", "Tap Start 24/7 Broadcast to resume live coverage.");
+        }
+    }
+
+    function playChime(urgent) {
+        if (!broadcastActive || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = urgent ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(urgent ? 940 : 580, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(urgent ? 1180 : 740, audioCtx.currentTime + 0.16);
+        gain.gain.setValueAtTime(0.16, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.5);
+    }
+
+    function speak(text, interrupt = false) {
+        if (!broadcastActive || !('speechSynthesis' in window)) return;
+        if (interrupt) window.speechSynthesis.cancel();
+        const style = HOST_STYLES[personaIdx];
+        const utter = new SpeechSynthesisUtterance(`${style.prefix}${text}`);
+        utter.rate = style.rate;
+        utter.pitch = style.pitch;
+        window.speechSynthesis.speak(utter);
+    }
+
+    // 7. Chat Shoutouts ("call me ...") & Q&A
+    function sendShoutoutOrAsk() {
+        const input = document.getElementById('shoutout-input');
+        const raw = input.value.trim();
+        if (!raw) return;
+        input.value = "";
+
+        const feed = document.getElementById('shoutout-feed');
+        const lower = raw.toLowerCase();
+
+        if (lower.startsWith("call me ")) {
+            viewerNickname = raw.slice(8).trim();
+            localStorage.setItem("yallbot_nickname", viewerNickname);
+            const msg = `Got it! From now on, I will call you ${viewerNickname}.`;
+            feed.innerHTML = `<div class="list-card"><div class="list-title"><span>Nickname Saved: ${viewerNickname}</span></div><div class="list-sub">${msg}</div></div>` + feed.innerHTML;
+            updateBroadcastCard("shoutout", "VIEWER SHOUTOUT", viewerNickname.toUpperCase(), `Shoutout to ${viewerNickname}!`, msg);
+            if (!broadcastActive) toggleBroadcast();
+            speak(msg, true);
+            return;
+        }
+
+        let reply = "";
+        if (lower.includes("tornado")) {
+            const torCount = activeWarnings.filter(w => w.event.includes("Tornado")).length;
+            reply = torCount > 0
+                ? `There are currently ${torCount} active tornado warnings nationwide. Check the red polygons and take shelter if in the path.`
+                : `There are zero active tornado warnings right now across the monitored NWS feed.`;
+        } else if (lower.includes("warning")) {
+            reply = `There are currently ${activeWarnings.length} active warnings and ${developingStorms.length} developing storm alerts or watches.`;
+        } else if (lower.includes("forecast") || cityForecasts.length > 0) {
+            const sample = cityForecasts[0];
+            reply = sample
+                ? `For example, in ${sample.city}: ${sample.period}, ${sample.short} with temperatures near ${sample.temp}.`
+                : `Forecasts are loading from the National Weather Service.`;
+        } else {
+            const who = viewerNickname ? `${viewerNickname}, ` : "";
+            reply = `${who}we are tracking ${activeWarnings.length} active warnings and ${developingStorms.length} developing storm alerts on live radar.`;
+        }
+
+        feed.innerHTML = `<div class="list-card"><div class="list-title"><span>You: "${raw}"</span></div><div class="list-sub">${reply}</div></div>` + feed.innerHTML;
+        updateBroadcastCard("shoutout", "AI HOST REPLY", viewerNickname || "VIEWER Q&A", raw, reply);
+        if (!broadcastActive) toggleBroadcast();
+        speak(reply, true);
+    }
+
+    // 8. Local GPS Check
+    function checkMyLocation() {
+        if (!navigator.geolocation) {
+            alert("Geolocation is not supported by your browser.");
+            return;
+        }
+        updateBroadcastCard("local", "📍 LOCAL GPS CHECK", "LOCATING...", "Checking Your Local Weather", "Requesting GPS coordinates for live NWS forecast...");
+        navigator.geolocation.getCurrentPosition(async pos => {
+            const lat = pos.coords.latitude.toFixed(4);
+            const lon = pos.coords.longitude.toFixed(4);
+            try {
+                const ptRes = await fetch(`https://api.weather.gov/points/${lat},${lon}`);
+                const ptData = await ptRes.json();
+                const city = ptData.properties.relativeLocation.properties.city;
+                const state = ptData.properties.relativeLocation.properties.state;
+                const fcRes = await fetch(ptData.properties.forecast);
+                const fcData = await fcRes.json();
+                const p0 = fcData.properties.periods[0];
+
+                focusMarkerLayer.clearLayers();
+                L.circleMarker([lat, lon], { radius: 9, color: '#a855f7', fillColor: '#9333ea', fillOpacity: 0.9, weight: 2 }).addTo(focusMarkerLayer);
+                map.flyTo([lat, lon], 8, { duration: 1.6 });
+
+                const title = `${city}, ${state} (Local GPS)`;
+                const metric = `${p0.temperature}°${p0.temperatureUnit} • ${p0.shortForecast}`;
+                updateBroadcastCard("local", `📍 LOCAL • ${p0.name.toUpperCase()}`, metric, title, p0.detailedForecast);
+                speak(`Local weather for ${city}, ${state}: ${p0.name}, ${p0.shortForecast} with a temperature of ${p0.temperature} degrees. ${p0.detailedForecast}`, true);
+            } catch (e) {
+                updateBroadcastCard("local", "LOCAL GPS", "UNAVAILABLE", "Could not fetch local NWS point", "Make sure you are inside the United States.");
+            }
+        }, () => {
+            updateBroadcastCard("local", "GPS BLOCKED", "PERMISSION DENIED", "Location Access Denied", "Enable location permissions in your Android browser settings.");
+        });
+    }
+
+    // 9. Breaking Warning Interrupt
+    function triggerBreakingWarning(event, area, hazardsText, bounds = null) {
+        isBreakingAlertActive = true;
+        focusMarkerLayer.clearLayers();
+        updateBroadcastCard("warning", "🚨 BREAKING WARNING", event.toUpperCase(), area, hazardsText);
+        if (bounds && bounds.isValid()) {
+            map.flyToBounds(bounds, { maxZoom: 8, duration: 1.5 });
+        }
+        playChime(true);
+        speak(`Breaking weather alert. ${event} issued for ${area}. ${hazardsText}`, true);
+        setTimeout(() => { isBreakingAlertActive = false; }, 18000);
+    }
+
+    function simulateBreakingWarning() {
+        if (!broadcastActive) toggleBroadcast();
+        const testBounds = L.latLngBounds([[39.6, -83.4], [40.3, -82.6]]);
+        triggerBreakingWarning(
+            "Tornado Warning (Test)",
+            "Franklin & Delaware Counties, OH (#OHIN)",
+            "HAZARD: Radar-indicated rotation and 1 inch hail. Take shelter immediately.",
+            testBounds
+        );
+    }
+
+    // 10. Continuous 24/7 Broadcast Loop
+    setInterval(() => {
+        if (!broadcastActive || isBreakingAlertActive || window.speechSynthesis.speaking) return;
+
+        if (broadcastStep % 4 === 0 && activeWarnings.length > 0) {
+            const w = activeWarnings[Math.floor(Math.random() * activeWarnings.length)];
+            focusMarkerLayer.clearLayers();
+            updateBroadcastCard("warning", "ACTIVE WARNING", w.event.toUpperCase(), w.area, w.hazards);
+            if (w.bounds && w.bounds.isValid()) map.flyToBounds(w.bounds, { maxZoom: 8, duration: 1.8 });
+            speak(`Active warning check: A ${w.event} is active for ${w.area}. ${w.hazards}`);
+        } else if (broadcastStep % 4 === 1 && developingStorms.length > 0) {
+            const d = developingStorms[Math.floor(Math.random() * developingStorms.length)];
+            focusMarkerLayer.clearLayers();
+            updateBroadcastCard("developing", "⚠️ DEVELOPING STORMS", d.event.toUpperCase(), d.area, d.hazards);
+            if (d.bounds && d.bounds.isValid()) map.flyToBounds(d.bounds, { maxZoom: 7, duration: 1.8 });
+            speak(`Tracking developing storms: ${d.event} for ${d.area}. ${d.hazards}`);
+        } else if (cityForecasts.length > 0) {
+            const fc = cityForecasts[broadcastStep % cityForecasts.length];
+            updateBroadcastCard("forecast", `${fc.region.toUpperCase()} • ${fc.period.toUpperCase()}`, `${fc.temp} • ${fc.short}`, fc.city, fc.detail);
+
+            if (fc.lat && fc.lon) {
+                focusMarkerLayer.clearLayers();
+                L.circleMarker([fc.lat, fc.lon], {
+                    radius: 8,
+                    color: '#38bdf8',
+                    fillColor: '#0284c7',
+                    fillOpacity: 0.85,
+                    weight: 2
+                }).addTo(focusMarkerLayer);
+                map.flyTo([fc.lat, fc.lon], 7, { duration: 1.8 });
+            }
+
+            speak(`Forecast for ${fc.city}: ${fc.period}, ${fc.short} with temperatures near ${fc.temp}. ${fc.detail}`);
+        }
+
+        broadcastStep++;
+    }, 13000);
+
+    // 11. SPC Outlooks, MDs & City Forecasts
+    function renderSPCLayer() {
+        spcLayer.clearLayers();
+        if (!broadcastDataCache) return;
+        const choice = document.getElementById('spc-layer-select').value;
+        if (choice === "none") return;
+
+        const dataset = broadcastDataCache[`spc_${choice}`];
+        if (!dataset || !dataset.features) return;
+
+        const spcColors = {
+            "MRGL": "#16a34a", "SLGT": "#eab308", "ENH": "#f97316", "MDT": "#ef4444", "HIGH": "#d946ef",
+            "0.02": "#16a34a", "0.05": "#854d0e", "0.10": "#eab308", "0.15": "#ef4444", "0.30": "#d946ef", "0.45": "#9333ea"
+        };
+
+        L.geoJSON(dataset, {
+            pane: 'spcPane',
+            style: f => ({
+                color: spcColors[f.properties.LABEL] || "#38bdf8",
+                weight: 1.5,
+                fillOpacity: 0.16
+            })
+        }).bindPopup(f => {
+            const label = f.properties.LABEL2 || f.properties.LABEL || "SPC Outlook";
+            return `<b>SPC Outlook: ${label}</b>`;
+        }).addTo(spcLayer);
+    }
+
+    async function loadBroadcastData() {
+        try {
+            const res = await fetch(`broadcast_data.json?t=${Date.now()}`);
+            broadcastDataCache = await res.json();
+            cityForecasts = broadcastDataCache.forecasts || [];
+            spcMDs = broadcastDataCache.spc_mds || [];
+
+            const fcPanel = document.getElementById('panel-forecasts');
+            if (cityForecasts.length > 0) {
+                fcPanel.innerHTML = "";
+                cityForecasts.forEach(fc => {
+                    const card = document.createElement('div');
+                    card.className = "list-card";
+                    card.innerHTML = `
+                        <div class="list-title"><span>${fc.city}</span><span>${fc.temp}</span></div>
+                        <div class="list-sub">${fc.period}: ${fc.short} (${fc.wind || ''})</div>
+                        <div class="list-meta">${fc.next_period}: ${fc.next_temp} • ${fc.next_short}</div>
+                    `;
+                    card.onclick = () => {
+                        updateBroadcastCard("forecast", `${fc.region.toUpperCase()} • ${fc.period.toUpperCase()}`, `${fc.temp} • ${fc.short}`, fc.city, fc.detail);
+                        if (fc.lat && fc.lon) map.flyTo([fc.lat, fc.lon], 7, { duration: 1.5 });
+                    };
+                    fcPanel.appendChild(card);
+                });
+            }
+
+            renderSPCLayer();
+            applyFilters();
+        } catch (e) {}
+    }
+
+    // 12. Live NWS Alerts & Developing Storms
+    async function fetchLiveNWS() {
+        try {
+            const events = "Tornado%20Warning,Severe%20Thunderstorm%20Warning,Flash%20Flood%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch,Special%20Weather%20Statement";
+            const res = await fetch(`https://api.weather.gov/alerts/active?status=actual&message_type=alert&event=${events}`);
+            const data = await res.json();
+            rawNWSFeatures = data.features || [];
+            applyFilters();
+        } catch (e) {}
+    }
+
+    function applyFilters() {
+        const stateVal = document.getElementById('state-filter').value;
+        const query = document.getElementById('search-input').value.trim().toLowerCase();
+        const corridorStates = CORRIDOR_VIEWS[activeCorridor]?.states;
+
+        warningLayer.clearLayers();
+        activeWarnings = [];
+        developingStorms = [];
+        let torCount = 0, svrCount = 0, ffwCount = 0, watchCount = 0;
+        let tickerList = [];
+
+        const warnPanel = document.getElementById('panel-warnings');
+        const devPanel = document.getElementById('panel-developing');
+        warnPanel.innerHTML = "";
+        devPanel.innerHTML = "";
+
+        rawNWSFeatures.forEach(f => {
+            const p = f.properties || {};
+            const event = p.event || "";
+            const area = p.areaDesc || "";
+            const sender = p.senderName || "";
+            const params = p.parameters || {};
+            const wind = params.maxWindGust ? `Wind: ${params.maxWindGust[0]}` : "";
+            const hail = params.maxHailSize ? `Hail: ${params.maxHailSize[0]} in.` : "";
+            const torTag = params.tornadoDetection ? `Tornado: ${params.tornadoDetection[0]}` : "";
+            const hazards = [torTag, wind, hail].filter(Boolean).join(" | ") || (p.headline || "Monitor developing radar trends.");
+
+            const matchesStateCode = (code) => area.includes(`, ${code}`) || area.endsWith(code) || sender.includes(code);
+            const corridorMatch = !corridorStates || corridorStates === "ALL" || corridorStates.some(matchesStateCode);
+            const stateMatch = stateVal === "ALL" || matchesStateCode(stateVal);
+            const textMatch = !query || `${event} ${area} ${hazards}`.toLowerCase().includes(query);
+            if (!corridorMatch || !stateMatch || !textMatch) return;
+
+            const isWarning = event.includes("Warning");
+            if (event.includes("Tornado Warning")) torCount++;
+            else if (event.includes("Severe Thunderstorm Warning")) svrCount++;
+            else if (event.includes("Flash Flood Warning")) ffwCount++;
+            else watchCount++;
+
+            let bounds = null;
+            if (f.geometry) {
+                let polyColor = "#eab308";
+                if (event.includes("Tornado Warning")) polyColor = "#ef4444";
+                else if (event.includes("Severe Thunderstorm Warning")) polyColor = "#f97316";
+                else if (event.includes("Flash Flood")) polyColor = "#10b981";
+
+                const layer = L.geoJSON(f, {
+                    pane: 'warningPane',
+                    style: {
+                        color: polyColor,
+                        weight: isWarning ? 2.5 : 1.5,
+                        fillOpacity: isWarning ? 0.32 : 0.13
+                    }
+                }).bindPopup(`<b>${event}</b><br>${area}<br><i>${hazards}</i>`).addTo(warningLayer);
+                bounds = layer.getBounds();
+            }
+
+            const expTime = p.expires ? new Date(p.expires).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "N/A";
+            const cardClass = event.includes("Tornado") ? "tor" : (event.includes("Severe") ? "svr" : (event.includes("Flood") ? "ffw" : "watch"));
+
+            const card = document.createElement('div');
+            card.className = `list-card ${cardClass}`;
+            card.innerHTML = `
+                <div class="list-title"><span>${event}</span><span>Exp ${expTime}</span></div>
+                <div class="list-sub">${area}</div>
+                <div class="list-meta">${hazards}</div>
+            `;
+            card.onclick = () => {
+                updateBroadcastCard(
+                    isWarning ? "warning" : "developing",
+                    isWarning ? "ACTIVE WARNING" : "DEVELOPING STORM",
+                    event.toUpperCase(),
+                    area,
+                    hazards
+                );
+                if (bounds && bounds.isValid()) map.flyToBounds(bounds, { maxZoom: 8, duration: 1.5 });
+            };
+
+            if (isWarning) {
+                activeWarnings.push({ event, area, hazards, bounds });
+                warnPanel.appendChild(card);
+                tickerList.push(`🚨 ${event.toUpperCase()}: ${area}`);
+
+                if (!announcedIds.has(p.id)) {
+                    announcedIds.add(p.id);
+                    triggerBreakingWarning(event, area, hazards, bounds);
+                }
+            } else {
+                developingStorms.push({ event, area, hazards, bounds });
+                devPanel.appendChild(card);
+                tickerList.push(`⚠️ ${event.toUpperCase()}: ${area}`);
+            }
+        });
+
+        // Append active SPC Mesoscale Discussions to Developing tab
+        if (spcMDs.length > 0) {
+            spcMDs.forEach(md => {
+                const mdCard = document.createElement('div');
+                mdCard.className = "list-card md";
+                mdCard.innerHTML = `
+                    <div class="list-title"><span>${md.title}</span><span>SPC MD</span></div>
+                    <div class="list-sub">${md.summary}</div>
+                    <div class="list-meta"><a href="${md.url}" target="_blank" style="color:#7dd3fc;">Open SPC Discussion</a></div>
+                `;
+                devPanel.appendChild(mdCard);
+            });
+        }
+
+        if (!activeWarnings.length) warnPanel.innerHTML = "<p style='color:#94a3b8;'>No active severe warnings matching current filters.</p>";
+        if (!developingStorms.length && !spcMDs.length) devPanel.innerHTML = "<p style='color:#94a3b8;'>No active watches, statements, or SPC discussions right now.</p>";
+
+        document.getElementById('tor-count').textContent = `TOR: ${torCount}`;
+        document.getElementById('svr-count').textContent = `SVR: ${svrCount}`;
+        document.getElementById('ffw-count').textContent = `FFW: ${ffwCount}`;
+        document.getElementById('watch-count').textContent = `WATCH: ${watchCount}`;
+        document.getElementById('w-tab-count').textContent = activeWarnings.length;
+        document.getElementById('d-tab-count').textContent = developingStorms.length + spcMDs.length;
+        if (tickerList.length) document.getElementById('ticker').textContent = tickerList.join("   ///   ");
+    }
+
+    loadBroadcastData();
+    fetchLiveNWS();
+    setInterval(fetchLiveNWS, 20000);
+    setInterval(loadBroadcastData, 600000);
+</script>
+</body>
+</html>
