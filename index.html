@@ -490,7 +490,7 @@
                 const spcColors = { "MRGL": "#16a34a", "SLGT": "#eab308", "ENH": "#f97316", "MDT": "#ef4444", "HIGH": "#d946ef" };
                 L.geoJSON(data.spc_outlook, {
                     style: f => ({ color: spcColors[f.properties.LABEL] || "#38bdf8", weight: 1.5, fillOpacity: 0.14 })
-                }).bindPopup(f => `<b>SPC Severe Risk: ${f.properties.LABEL2  || f.properties.LABEL)}</b>`).addTo(spcLayer);
+                }).bindPopup(f => `<b>SPC Severe Risk: ${f.properties.LABEL2 || f.properties.LABEL)}</b>`).addTo(spcLayer);
             }
         } catch (e) {}
     }
