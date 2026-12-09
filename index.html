@@ -3,221 +3,502 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>24/7 Automated Weather Bot</title>
+    <title>24/7 Automated Weather Broadcast</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
+        * { box-sizing: border-box; }
         body {
             margin: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #0b0e14;
-            color: #ffffff;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #070a10;
+            color: #f8fafc;
             display: flex;
             flex-direction: column;
             height: 100vh;
+            overflow: hidden;
         }
+
+        /* Top Broadcast Header */
         header {
-            background: linear-gradient(90deg, #1a2332, #0f172a);
-            padding: 12px 20px;
+            background: linear-gradient(90deg, #0f172a, #1e293b);
+            padding: 8px 16px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 2px solid #ef4444;
+            border-bottom: 3px solid #ef4444;
+            z-index: 1000;
         }
-        header h1 { margin: 0; font-size: 1.2rem; letter-spacing: 1px; }
-        .badge {
-            background: #ef4444;
-            padding: 4px 10px;
+        .brand { display: flex; align-items: center; gap: 10px; }
+        .live-badge {
+            background: #dc2626;
+            padding: 3px 8px;
             border-radius: 4px;
-            font-size: 0.8rem;
-            font-weight: bold;
-            animation: pulse 2s infinite;
+            font-weight: 800;
+            font-size: 0.75rem;
+            letter-spacing: 1px;
+            animation: pulse 1.5s infinite;
         }
-        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
-        
-        .main-container {
-            display: flex;
-            flex: 1;
-            overflow: hidden;
-            flex-direction: row;
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .brand h1 { margin: 0; font-size: 1.1rem; letter-spacing: 0.5px; }
+
+        .status-pills { display: flex; gap: 8px; font-size: 0.8rem; }
+        .pill { background: #0f172a; border: 1px solid #334155; padding: 4px 9px; border-radius: 4px; }
+        .pill.tor { border-color: #ef4444; color: #fca5a5; font-weight: bold; }
+        .pill.svr { border-color: #f97316; color: #fdba74; font-weight: bold; }
+
+        /* Main Layout */
+        .workspace { display: flex; flex: 1; overflow: hidden; position: relative; }
+        #map { flex: 2.3; height: 100%; background: #090d16; }
+
+        /* BREAKING ALERT OVERLAY (Pops up over map on new warning) */
+        #breaking-overlay {
+            display: none;
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 680px;
+            background: rgba(127, 29, 29, 0.96);
+            border: 3px solid #fca5a5;
+            border-radius: 8px;
+            padding: 16px 20px;
+            z-index: 2000;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85);
+            animation: slideDown 0.35s ease-out;
         }
-        #map { flex: 2; height: 100%; background: #111; }
+        @keyframes slideDown { from { top: -120px; opacity: 0; } to { top: 16px; opacity: 1; } }
+        .breaking-tag {
+            background: #fef08a;
+            color: #7f1d1d;
+            font-weight: 900;
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 3px;
+            display: inline-block;
+            margin-bottom: 6px;
+            letter-spacing: 1px;
+        }
+        #breaking-title { font-size: 1.35rem; font-weight: 900; margin: 0 0 6px 0; text-transform: uppercase; }
+        #breaking-area { font-size: 0.95rem; color: #fee2e2; margin-bottom: 8px; }
+        #breaking-hazards { font-size: 0.85rem; background: rgba(0,0,0,0.35); padding: 6px 10px; border-radius: 4px; color: #fef08a; }
+
+        /* Bot Caption Bar (Shows what the AI voice is currently saying) */
+        #bot-subtitle {
+            position: absolute;
+            bottom: 14px;
+            left: 14px;
+            right: 14px;
+            background: rgba(15, 23, 42, 0.9);
+            border-left: 4px solid #38bdf8;
+            padding: 10px 14px;
+            border-radius: 4px;
+            z-index: 1500;
+            font-size: 0.9rem;
+            color: #e2e8f0;
+            pointer-events: none;
+        }
+        #bot-mode-label { color: #38bdf8; font-weight: bold; font-size: 0.75rem; text-transform: uppercase; display: block; margin-bottom: 2px; }
+
+        /* Sidebar */
         .sidebar {
             flex: 1;
-            background: #131822;
-            border-left: 1px solid #2d3748;
+            min-width: 330px;
+            max-width: 440px;
+            background: #0f172a;
+            border-left: 1px solid #1e293b;
             display: flex;
             flex-direction: column;
-            max-width: 450px;
         }
         .controls {
-            padding: 12px;
+            padding: 10px;
             background: #1e293b;
             display: flex;
-            justify-content: space-between;
-            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
         }
         button {
-            background: #3b82f6;
+            background: #2563eb;
             color: white;
             border: none;
-            padding: 8px 14px;
-            border-radius: 5px;
-            cursor: pointer;
-            font-weight: bold;
-        }
-        button.active { background: #10b981; }
-        #alerts-list {
-            flex: 1;
-            overflow-y: auto;
-            padding: 12px;
-        }
-        .alert-card {
-            background: #1e293b;
-            border-left: 5px solid #f59e0b;
-            padding: 12px;
-            margin-bottom: 10px;
+            padding: 7px 10px;
             border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
         }
-        .alert-card.Tornado { border-left-color: #ef4444; background: #2c1518; }
-        .alert-card.Severe { border-left-color: #f97316; }
-        .alert-card.Flood { border-left-color: #10b981; }
-        .alert-title { font-weight: bold; font-size: 1rem; margin-bottom: 4px; }
-        .alert-area { font-size: 0.85rem; color: #cbd5e1; }
-        
-        .ticker {
-            background: #b91c1c;
-            color: white;
+        button.active { background: #059669; }
+        button.warn-btn { background: #dc2626; }
+
+        .tabs { display: flex; background: #090d16; border-bottom: 1px solid #1e293b; }
+        .tab {
+            flex: 1;
+            text-align: center;
             padding: 8px;
+            font-size: 0.8rem;
             font-weight: bold;
+            cursor: pointer;
+            color: #94a3b8;
+            border-bottom: 2px solid transparent;
+        }
+        .tab.active { color: #38bdf8; border-bottom-color: #38bdf8; background: #0f172a; }
+
+        .panel { flex: 1; overflow-y: auto; padding: 10px; display: none; }
+        .panel.active { display: block; }
+
+        .card {
+            background: #1e293b;
+            border-left: 4px solid #64748b;
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .card.tor { border-left-color: #ef4444; background: #2b1215; }
+        .card.svr { border-left-color: #f97316; background: #29180e; }
+        .card.watch { border-left-color: #eab308; background: #26200d; }
+        .card-title { font-weight: bold; font-size: 0.92rem; }
+        .card-sub { font-size: 0.8rem; color: #cbd5e1; margin-top: 4px; }
+
+        /* Bottom Ticker */
+        .ticker-wrap {
+            background: #991b1b;
+            padding: 6px 0;
+            font-weight: bold;
+            font-size: 0.88rem;
             white-space: nowrap;
             overflow: hidden;
+            border-top: 1px solid #ef4444;
         }
+        .ticker-text {
+            display: inline-block;
+            padding-left: 100%;
+            animation: ticker 40s linear infinite;
+        }
+        @keyframes ticker { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+
         @media (max-width: 768px) {
-            .main-container { flex-direction: column; }
-            .sidebar { max-width: 100%; height: 50%; }
+            .workspace { flex-direction: column; }
+            .sidebar { max-width: 100%; height: 48%; border-left: none; border-top: 2px solid #334155; }
+            #bot-subtitle { font-size: 0.8rem; padding: 7px 10px; }
         }
     </style>
 </head>
 <body>
 
 <header>
-    <h1>⚡ LIVE WEATHER BOT</h1>
-    <div>
-        <span id="last-updated" style="font-size: 0.8rem; color: #94a3b8; margin-right: 10px;">Loading...</span>
-        <span class="badge">LIVE 24/7</span>
+    <div class="brand">
+        <span class="live-badge">LIVE 24/7</span>
+        <h1>US SEVERE WEATHER BOT</h1>
+    </div>
+    <div class="status-pills">
+        <span class="pill tor" id="tor-count">TOR: 0</span>
+        <span class="pill svr" id="svr-count">SVR: 0</span>
+        <span class="pill" id="utc-clock">--:-- UTC</span>
     </div>
 </header>
 
-<div class="main-container">
-    <div id="map"></div>
+<div class="workspace">
+    <div id="map">
+        <!-- Breaking Alert Interrupt Banner -->
+        <div id="breaking-overlay">
+            <span class="breaking-tag">🚨 BREAKING SEVERE WEATHER ALERT</span>
+            <h2 id="breaking-title">TORNADO WARNING</h2>
+            <div id="breaking-area">Target Area</div>
+            <div id="breaking-hazards">Hazard details loading...</div>
+        </div>
+
+        <!-- Live Bot Speech Subtitles -->
+        <div id="bot-subtitle">
+            <span id="bot-mode-label">BOT STATUS: STANDBY</span>
+            <span id="bot-caption">Tap "Start 24/7 Broadcast" to enable automated voice forecasts & breaking alerts.</span>
+        </div>
+    </div>
+
     <div class="sidebar">
         <div class="controls">
-            <button id="tts-btn" onclick="toggleAudio()">🔇 Enable Bot Voice</button>
-            <span id="alert-count" style="font-size: 0.9rem;">0 Active</span>
+            <button id="broadcast-btn" onclick="toggleBroadcast()">🎙️ Start 24/7 Broadcast</button>
+            <button class="warn-btn" onclick="simulateBreakingWarning()">⚡ Test Breaking Alert</button>
         </div>
-        <div id="alerts-list">Fetching live NWS alerts...</div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('warnings', this)">Warnings (<span id="w-tab-count">0</span>)</div>
+            <div class="tab" onclick="switchTab('developing', this)">Developing (<span id="d-tab-count">0</span>)</div>
+            <div class="tab" onclick="switchTab('forecasts', this)">US Forecasts</div>
+        </div>
+
+        <div id="panel-warnings" class="panel active">Scanning NWS warning feeds...</div>
+        <div id="panel-developing" class="panel">Scanning watches & developing storm discussions...</div>
+        <div id="panel-forecasts" class="panel">Loading US regional forecasts...</div>
     </div>
 </div>
 
-<div class="ticker" id="ticker">Monitoring National Weather Service feeds 24/7...</div>
+<div class="ticker-wrap">
+    <div class="ticker-text" id="ticker">24/7 AUTOMATED WEATHER CENTER — MONITORING NATIONAL WEATHER SERVICE & STORM PREDICTION CENTER</div>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-    // 1. Initialize Dark Map centered on the US
+    // 1. Clock & Tabs
+    setInterval(() => {
+        document.getElementById('utc-clock').textContent = new Date().toUTCString().slice(17, 25) + " UTC";
+    }, 1000);
+
+    function switchTab(tabName, el) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById(`panel-${tabName}`).classList.add('active');
+    }
+
+    // 2. Map, Radar Animation, SPC Outlook & Warning Polygons
     const map = L.map('map').setView([38.5, -96.0], 4);
     L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
         attribution: '&copy; OpenStreetMap &copy; CARTO'
     }).addTo(map);
 
-    // 2. Add Free Live Weather Radar Overlay (RainViewer API)
-    fetch('https://api.rainviewer.com/public/weather-maps.json')
-        .then(res => res.json())
-        .then(data => {
-            const latestRadar = data.radar.past[data.radar.past.length - 1].path;
-            L.tileLayer(`https://tilecache.rainviewer.com${latestRadar}/256/{z}/{x}/{y}/2/1_1.png`, {
-                opacity: 0.65
-            }).addTo(map);
-        });
+    let spcLayer = L.layerGroup().addTo(map);
+    let warningLayer = L.layerGroup().addTo(map);
+    let radarFrames = [];
+    let radarIdx = 0;
 
-    // 3. Audio Voice Bot Logic
-    let audioEnabled = false;
+    async function loadRadar() {
+        try {
+            const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+            const data = await res.json();
+            radarFrames.forEach(l => map.removeLayer(l));
+            radarFrames = data.radar.past.slice(-6).map(frame =>
+                L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0 }).addTo(map)
+            );
+        } catch (e) {}
+    }
+    setInterval(() => {
+        if (!radarFrames.length) return;
+        radarFrames.forEach(l => l.setOpacity(0));
+        radarIdx = (radarIdx + 1) % radarFrames.length;
+        radarFrames[radarIdx].setOpacity(0.6);
+    }, 850);
+    loadRadar();
+    setInterval(loadRadar, 300000);
+
+    // 3. Global State for Bot Narration
+    let broadcastActive = false;
+    let isBreakingAlertActive = false;
     let announcedIds = new Set();
+    let cityForecasts = [];
+    let activeWarnings = [];
+    let developingStorms = [];
+    let broadcastStep = 0;
+    let audioCtx = null;
 
-    function toggleAudio() {
-        audioEnabled = !audioEnabled;
-        const btn = document.getElementById('tts-btn');
-        if (audioEnabled) {
-            btn.textContent = "🔊 Bot Voice Active";
+    function toggleBroadcast() {
+        broadcastActive = !broadcastActive;
+        const btn = document.getElementById('broadcast-btn');
+        if (broadcastActive) {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            btn.textContent = "🟢 Broadcast Live";
             btn.classList.add("active");
-            speak("Weather bot audio alerts activated.");
+            speak("Automated weather broadcast online. Monitoring developing storms, active warnings, and national forecasts.", "SYSTEM ONLINE");
         } else {
-            btn.textContent = "🔇 Enable Bot Voice";
+            btn.textContent = "🎙️ Start 24/7 Broadcast";
             btn.classList.remove("active");
             window.speechSynthesis.cancel();
+            setCaption("STANDBY", "Broadcast paused.");
         }
     }
 
-    function speak(text) {
-        if (!audioEnabled || !('speechSynthesis' in window)) return;
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.rate = 1.05;
-        window.speechSynthesis.speak(utterance);
+    function setCaption(mode, text) {
+        document.getElementById('bot-mode-label').textContent = `BOT STATUS: ${mode}`;
+        document.getElementById('bot-caption').textContent = text;
     }
 
-    // 4. Fetch Alerts from our GitHub Action JSON
-    async function loadAlerts() {
+    function playChime(urgent) {
+        if (!broadcastActive || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = urgent ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(urgent ? 920 : 580, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(urgent ? 1150 : 740, audioCtx.currentTime + 0.16);
+        gain.gain.setValueAtTime(0.16, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.5);
+    }
+
+    function speak(text, modeLabel = "BROADCASTING", interrupt = false) {
+        setCaption(modeLabel, text);
+        if (!broadcastActive || !('speechSynthesis' in window)) return;
+        if (interrupt) window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 1.04;
+        window.speechSynthesis.speak(utter);
+    }
+
+    // 4. Breaking Alert Overlay Trigger
+    function triggerBreakingOverlay(title, area, hazardsText, bounds = null) {
+        isBreakingAlertActive = true;
+        const overlay = document.getElementById('breaking-overlay');
+        document.getElementById('breaking-title').textContent = title;
+        document.getElementById('breaking-area').textContent = area;
+        document.getElementById('breaking-hazards').textContent = hazardsText;
+        overlay.style.display = 'block';
+
+        if (bounds && bounds.isValid()) {
+            map.fitBounds(bounds, { maxZoom: 8 });
+        }
+
+        playChime(true);
+        speak(`Breaking weather alert. ${title} issued for ${area}. ${hazardsText}`, "BREAKING WARNING", true);
+
+        // Hide overlay after 18 seconds and resume normal broadcast
+        setTimeout(() => {
+            overlay.style.display = 'none';
+            isBreakingAlertActive = false;
+        }, 18000);
+    }
+
+    function simulateBreakingWarning() {
+        if (!broadcastActive) toggleBroadcast();
+        triggerBreakingOverlay(
+            "Tornado Warning (Test)",
+            "Central Metro & Surrounding Counties",
+            "HAZARD: Radar-indicated tornado and ping-pong ball size hail. Take shelter immediately."
+        );
+    }
+
+    // 5. Continuous Quiet-Weather Forecast & Storm Tracking Loop
+    setInterval(() => {
+        if (!broadcastActive || isBreakingAlertActive || window.speechSynthesis.speaking) return;
+
+        // Rotate between: 0 = Active Storm Summary, 1 = Developing Storm Watch, 2+ = US City Forecasts
+        if (broadcastStep === 0 && activeWarnings.length > 0) {
+            const w = activeWarnings[Math.floor(Math.random() * activeWarnings.length)];
+            speak(`Active storm update: A ${w.event} remains in effect for ${w.area}.`, "STORM TRACKER");
+        } else if (broadcastStep === 1 && developingStorms.length > 0) {
+            const d = developingStorms[Math.floor(Math.random() * developingStorms.length)];
+            speak(`Tracking developing weather: ${d.event} is active for ${d.area}. Conditions are favorable for storm intensification.`, "DEVELOPING STORMS");
+        } else if (cityForecasts.length > 0) {
+            const fc = cityForecasts[broadcastStep % cityForecasts.length];
+            speak(`National forecast check for ${fc.city}: ${fc.period}, ${fc.short} with temperatures near ${fc.temp}. ${fc.detail}`, "US FORECAST BRIEFING");
+        }
+        broadcastStep++;
+    }, 14000);
+
+    // 6. Load National Forecasts & SPC Convective Outlook from GitHub JSON
+    async function loadBroadcastData() {
         try {
-            // Cache-busting timestamp ensures fresh data
-            const res = await fetch(`alerts.json?t=${new Date().getTime()}`);
+            const res = await fetch(`broadcast_data.json?t=${Date.now()}`);
             const data = await res.json();
+            cityForecasts = data.forecasts || [];
 
-            document.getElementById('last-updated').textContent = `Updated: ${data.last_updated}`;
-            document.getElementById('alert-count').textContent = `${data.count} Active`;
-
-            const listEl = document.getElementById('alerts-list');
-            const tickerEl = document.getElementById('ticker');
-            
-            if (data.alerts.length === 0) {
-                listEl.innerHTML = "<p style='color:#94a3b8;'>No active Tornado, Severe Thunderstorm, or Flash Flood warnings right now.</p>";
-                tickerEl.textContent = "All clear across monitored severe weather categories.";
-                return;
+            // Render Forecasts Sidebar
+            const fcPanel = document.getElementById('panel-forecasts');
+            if (cityForecasts.length > 0) {
+                fcPanel.innerHTML = cityForecasts.map(fc => `
+                    <div class="card">
+                        <div class="card-title">${fc.city} — ${fc.temp} (${fc.short})</div>
+                        <div class="card-sub">${fc.detail}</div>
+                    </div>
+                `).join('');
             }
 
-            listEl.innerHTML = "";
-            let tickerTexts = [];
+            // Render SPC Day 1 Convective Risk Zones on Map
+            spcLayer.clearLayers();
+            if (data.spc_outlook && data.spc_outlook.features) {
+                const spcColors = { "MRGL": "#16a34a", "SLGT": "#eab308", "ENH": "#f97316", "MDT": "#ef4444", "HIGH": "#d946ef" };
+                L.geoJSON(data.spc_outlook, {
+                    style: f => ({
+                        color: spcColors[f.properties.LABEL] || "#38bdf8",
+                        weight: 1.5,
+                        fillOpacity: 0.14
+                    })
+                }).bindPopup(f => `<b>SPC Severe Risk: ${f.properties.LABEL2 || f.properties.LABEL}</b>`).addTo(spcLayer);
+            }
+        } catch (e) { console.log("Waiting for first broadcast_data.json run..."); }
+    }
 
-            data.alerts.forEach(alert => {
-                // Determine styling class
-                let typeClass = "";
-                if (alert.event.includes("Tornado")) typeClass = "Tornado";
-                else if (alert.event.includes("Severe")) typeClass = "Severe";
-                else if (alert.event.includes("Flood")) typeClass = "Flood";
+    // 7. Fetch Real-Time Warnings & Developing Watches Directly from NWS
+    async function fetchLiveNWS() {
+        try {
+            const events = "Tornado%20Warning,Severe%20Thunderstorm%20Warning,Flash%20Flood%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch,Special%20Weather%20Statement";
+            const res = await fetch(`https://api.weather.gov/alerts/active?status=actual&message_type=alert&event=${events}`);
+            const data = await res.json();
+            const features = data.features || [];
 
+            warningLayer.clearLayers();
+            activeWarnings = [];
+            developingStorms = [];
+            let torCount = 0, svrCount = 0;
+            let tickerList = [];
+
+            const warnPanel = document.getElementById('panel-warnings');
+            const devPanel = document.getElementById('panel-developing');
+            warnPanel.innerHTML = "";
+            devPanel.innerHTML = "";
+
+            features.forEach(f => {
+                const p = f.properties;
+                const event = p.event || "";
+                const area = p.areaDesc || "";
+                const params = p.parameters || {};
+                const wind = params.maxWindGust ? `Wind: ${params.maxWindGust[0]}` : "";
+                const hail = params.maxHailSize ? `Hail: ${params.maxHailSize[0]} in.` : "";
+                const hazardSummary = [wind, hail].filter(Boolean).join(" | ") || (p.headline || "Monitor radar closely.");
+
+                const isWarning = event.includes("Warning");
+                if (event.includes("Tornado Warning")) torCount++;
+                if (event.includes("Severe Thunderstorm Warning")) svrCount++;
+
+                // Map Polygon
+                let bounds = null;
+                if (f.geometry) {
+                    const polyColor = event.includes("Tornado") ? "#ef4444" : (isWarning ? "#f97316" : "#eab308");
+                    const layer = L.geoJSON(f, {
+                        style: { color: polyColor, weight: isWarning ? 2.5 : 1.5, fillOpacity: isWarning ? 0.3 : 0.12 }
+                    }).bindPopup(`<b>${event}</b><br>${area}<br><i>${hazardSummary}</i>`).addTo(warningLayer);
+                    bounds = layer.getBounds();
+                }
+
+                // Build Sidebar Card
                 const card = document.createElement('div');
-                card.className = `alert-card ${typeClass}`;
-                card.innerHTML = `
-                    <div class="alert-title">${alert.event}</div>
-                    <div class="alert-area">${alert.area}</div>
-                `;
-                listEl.appendChild(card);
-                tickerTexts.push(`${alert.event.toUpperCase()}: ${alert.area}`);
+                card.className = `card ${event.includes("Tornado") ? "tor" : (isWarning ? "svr" : "watch")}`;
+                card.innerHTML = `<div class="card-title">${event}</div><div class="card-sub">${area}</div>`;
+                card.onclick = () => { if (bounds && bounds.isValid()) map.fitBounds(bounds, { maxZoom: 8 }); };
 
-                // Read aloud if this is a brand-new alert ID
-                if (!announcedIds.has(alert.id)) {
-                    announcedIds.add(alert.id);
-                    speak(`New ${alert.event} issued for ${alert.area}`);
+                if (isWarning) {
+                    activeWarnings.push({ event, area });
+                    warnPanel.appendChild(card);
+                    tickerList.push(`🚨 ${event.toUpperCase()}: ${area}`);
+
+                                        // Trigger Breaking Overlay on Brand New Warning
+                    if (!announcedIds.has(p.id)) {
+                        announcedIds.add(p.id);
+                        triggerBreakingOverlay(event, area, hazardSummary, bounds);
+                    }
+                } else {
+                    developingStorms.push({ event, area });
+                    devPanel.appendChild(card);
+                    tickerList.push(`⚠️ ${event.toUpperCase()}: ${area}`);
                 }
             });
 
-            tickerEl.textContent = tickerTexts.join("   ///   ");
-        } catch (err) {
-            console.error("Failed to load alerts:", err);
-        }
+            if (!activeWarnings.length) warnPanel.innerHTML = "<p style='color:#94a3b8;'>No active severe warnings right now.</p>";
+            if (!developingStorms.length) devPanel.innerHTML = "<p style='color:#94a3b8;'>No active watches or special weather statements.</p>";
+
+            document.getElementById('tor-count').textContent = `TOR: ${torCount}`;
+            document.getElementById('svr-count').textContent = `SVR: ${svrCount}`;
+            document.getElementById('w-tab-count').textContent = activeWarnings.length;
+            document.getElementById('d-tab-count').textContent = developingStorms.length;
+            if (tickerList.length) document.getElementById('ticker').textContent = tickerList.join("   ///   ");
+        } catch (e) { console.error("NWS fetch error:", e); }
     }
 
-    // Load immediately, then refresh every 60 seconds
-    loadAlerts();
-    setInterval(loadAlerts, 60000);
+    loadBroadcastData();
+    fetchLiveNWS();
+    setInterval(fetchLiveNWS, 20000);       // Check NWS warnings every 20 seconds
+    setInterval(loadBroadcastData, 600000); // Refresh forecasts/SPC every 10 minutes
 </script>
 </body>
 </html>
