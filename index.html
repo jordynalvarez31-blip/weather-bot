@@ -540,5 +540,43 @@
                 card.className = `list-card ${event.includes("Tornado") ? "tor" : (isWarning ? "svr" : "watch")}`;
                 card.innerHTML = `<div class="list-title">${event}</div><div class="list-sub">${area}</div>`;
                 card.onclick = () => {
-                    updateBroadcastCard(
+                    updateBroadcastCard(isWarning ? "warning" : "developing", isWarning ? "ACTIVE WARNING" : "DEVELOPING STORM", event.toUpperCase(), area, hazards);
+                    if (bounds && bounds.isValid()) map.flyToBounds(bounds, { maxZoom: 8, duration: 1.5 });
+                };
+
+                if (isWarning) {
+                    activeWarnings.push({ event, area, hazards, bounds });
+                    warnPanel.appendChild(card);
+                    tickerList.push(`🚨 ${event.toUpperCase()}: ${area}`);
+
+                    if (!announcedIds.has(p.id)) {
+                        announcedIds.add(p.id);
+                        triggerBreakingWarning(event, area, hazards, bounds);
+                    }
+                } else {
+                    developingStorms.push({ event, area, hazards, bounds });
+                    devPanel.appendChild(card);
+                    tickerList.push(`⚠️ ${event.toUpperCase()}: ${area}`);
+                }
+            });
+
+            if (!activeWarnings.length) warnPanel.innerHTML = "<p style='color:#94a3b8;'>No active severe warnings right now.</p>";
+            if (!developingStorms.length) devPanel.innerHTML = "<p style='color:#94a3b8;'>No active watches or special weather statements.</p>";
+
+            document.getElementById('tor-count').textContent = `TOR: ${torCount}`;
+            document.getElementById('svr-count').textContent = `SVR: ${svrCount}`;
+            document.getElementById('w-tab-count').textContent = activeWarnings.length;
+            document.getElementById('d-tab-count').textContent = developingStorms.length;
+            if (tickerList.length) document.getElementById('ticker').textContent = tickerList.join("   ///   ");
+        } catch (e) {}
+    }
+
+    loadBroadcastData();
+    fetchLiveNWS();
+    setInterval(fetchLiveNWS, 20000);
+    setInterval(loadBroadcastData, 600000);
+</script>
+</body>
+</html>
+
                         
