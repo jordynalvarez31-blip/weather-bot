@@ -1,0 +1,36 @@
+name: Update Weather Alerts
+
+on:
+  schedule:
+    # Runs every 5 minutes 24/7
+    - cron: '*/5 * * * *'
+  workflow_dispatch: # Allows you to trigger it manually
+
+permissions:
+  contents: write
+
+jobs:
+  update-alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run weather fetcher
+        run: python fetch_weather.py
+
+      - name: Commit and push updated JSON
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "Weather Bot"
+          git add alerts.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update live weather alerts" && git push)
+          
